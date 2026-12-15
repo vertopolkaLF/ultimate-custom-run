@@ -4,7 +4,7 @@ Customize **Slay the Spire 2** custom runs with native value sliders, new modifi
 
 [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3811713944) · [Report a bug](https://github.com/vertopolkaLF/ultimate-custom-run/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [GPL-3.0 license](LICENSE)
 
-**Version 1.9.0 · Pre-release · Built against game v0.113.0.** Available publicly on Steam Workshop and GitHub.
+**Version 1.9.1 · Pre-release · Built against game v0.115.0.** Available publicly on Steam Workshop and GitHub.
 
 ![Ultimate Custom Run artwork](image.png)
 
@@ -110,7 +110,7 @@ Normal, Draft, and Pick Any share the same value within a modifier family. Seale
 | Option | Effect |
 | --- | --- |
 | **Neow!!** | Restores the usual starter relic choice after the other starting effects. |
-| **Double Trouble** | Fight 2–3 different Bosses at the end of every Act (step 1, default 2), with separate normal rewards from each, including the final Act. A10 does not add another boss on top of this count. The count persists in saves, presets, and co-op settings. |
+| **Double Trouble** | Fight 2–3 different Bosses at the end of supported Acts (step 1, default 2), with separate normal rewards from each, including the final Act. A10 does not add another boss on top of this count. Limited pools use the available distinct bosses. Alternative boss routes retain their own progression and rewards. The count persists in saves, presets, and co-op settings. |
 | **Campfires between bosses** | A Double Trouble submodifier, visible only while its parent is enabled. Adds a normal Rest Site between every pair of bosses (one with 2 bosses, two with 3). Off by default. Saved with runs and presets, synchronized from the co-op host, and inactive without its parent. The boss/rest chain is preserved in native map saves. |
 | **???** | Encounter 1–5 additional Events after Neow, before entering the main map (step 1, default 3). The count persists in saves and presets. Each occupies its own extra floor, uses the native shuffled, unlocked event pool, and is guaranteed to be an Event. Events with any custom appearance conditions are excluded even when those conditions currently pass; events never repeat within the chain. If no eligible unvisited events remain, the chain ends early and opens the main map. The generated map and its first three floors are unchanged. Supports saving/loading and synchronized co-op progression after all players proceed. |
 | **20/20 — Random / Draft / Any** | Gain Pael's Growth and start with Clone-enchanted cards from your character's available reward pool. Random gives independent random cards; Draft offers one card reward per choice; Any lets you choose a card per choice, including repeats. Slider: 1–10 cards/choices, step 1, default 1. Draft supports skipping unless Must Have is enabled. Uses Pael's native Clone enchantment and campfire action, duplicating every Clone card in the deck; copies keep Clone. The action consumes the normal campfire choice. Pael's Growth is granted without its initial deck-enchantment choice, so only the selected 1?10 cards receive Clone. While any 20/20 mode is enabled, Pael's Growth is excluded from Ancient choices, even if the relic is later removed. An already owned Pael's Growth is not granted again, and its campfire button is not duplicated. Mode/count persist in saves, co-op settings and presets. |
@@ -218,7 +218,7 @@ Run PowerShell from the repository root:
 .\build.ps1 -GamePath 'E:\SteamLibrary\steamapps\common\Slay the Spire 2' -Install
 ```
 
-The default game path is `C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2`. Outputs are `content/UltimateCustomRun/` and `artifacts/UltimateCustomRun-1.9.0.zip`.
+The default game path is `C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2`. Outputs are `content/UltimateCustomRun/` and `artifacts/UltimateCustomRun-1.9.1.zip`.
 
 An open game can lock the installed DLL. Close the game before a manual update, or use the staged replacement procedure in [AGENTS.md](AGENTS.md). Updating files is not hot reload: a full restart is required to load the new code.
 
