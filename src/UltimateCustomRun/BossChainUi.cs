@@ -59,8 +59,15 @@ internal static class BossChainMapUiPatch
         return (normalGap, chainGap, centers);
     }
 
-    internal static IEnumerable<MapPoint> NormalPoints(ActMap map) =>
-        map.GetAllMapPoints().Where(point => point.PointType != MapPointType.Boss);
+    internal static IEnumerable<MapPoint> NormalPoints(ActMap map, NMapScreen screen)
+    {
+        var run = (IRunState)AccessTools.Field(typeof(NMapScreen), "_runState").GetValue(screen)!;
+        var points = map.GetAllMapPoints();
+        if (!DoubleTrouble.IsEnabled(run)) return points;
+        var chain = BossChainActMap.Chain(map);
+        return chain.Count <= 2 ? points : points.Where(point =>
+            point.PointType != MapPointType.Boss || !chain.Contains(point));
+    }
 
     internal static void PrepareNodes(NMapScreen screen)
     {
@@ -79,7 +86,7 @@ internal static class BossChainMapUiPatch
         var map = run.Map;
         var lastNormalRow = map.BossMapPoint.coord.row - 1;
         // Rebuild the native row metrics from the nodes SetMap created in its first loop.
-        var created = NormalPoints(map).ToList();
+        var created = NormalPoints(map, screen).ToList();
         var rowHeights = new float[map.GetRowCount()];
         foreach (var point in created)
         {
@@ -120,6 +127,7 @@ internal static class BossChainMapUiPatch
                 calls++;
                 if (calls == 1)
                 {
+                    yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
                     instruction.opcode = OpCodes.Call;
                     instruction.operand = AccessTools.Method(typeof(BossChainMapUiPatch), nameof(NormalPoints));
                 }
@@ -141,6 +149,7 @@ internal static class BossChainMapUiPatch
         var run = (IRunState)AccessTools.Field(typeof(NMapScreen), "_runState").GetValue(__instance)!;
         if (!DoubleTrouble.IsEnabled(run)) return;
         var chain = BossChainActMap.Chain(run.Map);
+        if (chain.Count == 0) return;
         var nodes = (Dictionary<MapCoord, NMapPoint>)AccessTools.Field(typeof(NMapScreen), "_mapPointDictionary").GetValue(__instance)!;
         for (var i = 0; i < chain.Count; i++)
         {
@@ -159,7 +168,12 @@ internal static class BossChainVisualPatch
         if (!DoubleTrouble.IsEnabled(run)) return original;
         var bosses = BossChainActMap.Chain(run.Map).Where(boss => boss.PointType == MapPointType.Boss).ToList();
         var index = bosses.FindIndex(boss => boss.coord == point.coord);
-        return index switch { 1 => run.Act.SecondBossEncounter!, 2 => DoubleTrouble.ThirdEncounter(run.Act), _ => original };
+        return index switch
+        {
+            1 => run.Act.SecondBossEncounter ?? original,
+            2 => DoubleTrouble.ExtraEncounter(run.Act) ?? original,
+            _ => original
+        };
     }
 
     // The game now passes each boss node's encounter into Create instead of reading the act in _Ready.
@@ -172,7 +186,8 @@ internal static class BossChainRewardsProceedPatch
 {
     internal static MapPoint ContinuationPoint(MapPoint original, IRunState run) =>
         DoubleTrouble.IsEnabled(run) && run.CurrentMapCoord is { } coord && run.Map.GetPoint(coord) is { } point &&
-        point.PointType == MapPointType.Boss && point.Children.Count > 0 ? point : original;
+        point.PointType == MapPointType.Boss && point.Children.Count > 0 &&
+        BossChainActMap.Chain(run.Map).Contains(point) ? point : original;
 
     private static MapPoint Resolve(MapPoint original, NRewardsScreen screen) =>
         ContinuationPoint(original, (IRunState)AccessTools.Field(typeof(NRewardsScreen), "_runState").GetValue(screen)!);

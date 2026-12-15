@@ -57,16 +57,28 @@ internal sealed class BossChainActMap : ActMap
         return (grid, secondBoss);
     }
 
-    internal static IReadOnlyList<MapPoint> Chain(ActMap map)
+    // Saved maps lose their original type. Recognize only the linear layouts we support.
+    internal static IReadOnlyList<MapPoint> Chain(ActMap? map)
     {
-        var result = new List<MapPoint> { map.BossMapPoint };
-        var current = map.BossMapPoint;
-        while (current.Children.Count == 1)
+        if (map is not (StandardActMap or BlitzActMap or BossChainActMap or SavedActMap) ||
+            map.SecondBossMapPoint is not { } final || final.Children.Count != 0 ||
+            map.BossMapPoint is not { PointType: MapPointType.Boss } current) return [];
+        var result = new List<MapPoint> { current };
+        while (current != final)
         {
-            current = current.Children.Single();
-            if (current.PointType is not (MapPointType.Boss or MapPointType.RestSite) || result.Contains(current)) break;
+            if (current.Children.Count != 1 || result.Count >= 5) return [];
+            var next = current.Children.Single();
+            if (next.coord.row != current.coord.row + 1 || next.coord.col != current.coord.col) return [];
+            current = next;
             result.Add(current);
         }
-        return result;
+        return result.Select(point => point.PointType).ToArray() switch
+        {
+            [MapPointType.Boss, MapPointType.Boss] or
+            [MapPointType.Boss, MapPointType.RestSite, MapPointType.Boss] or
+            [MapPointType.Boss, MapPointType.Boss, MapPointType.Boss] or
+            [MapPointType.Boss, MapPointType.RestSite, MapPointType.Boss, MapPointType.RestSite, MapPointType.Boss] => result,
+            _ => []
+        };
     }
 }

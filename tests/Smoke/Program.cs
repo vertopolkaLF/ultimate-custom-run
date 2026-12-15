@@ -1959,6 +1959,36 @@ internal static class Program
             restoredMap.BossMapPoint.Children.Contains(restoredMap.SecondBossMapPoint),
             "Both boss nodes and their connection survive native map saves");
         var configured = (DoubleTrouble)canonical.ToMutable();
+        var single = NewAct(0);
+        var pair = NewAct(0);
+        AccessTools.Field(typeof(ActModel), "_allBossEncounters").SetValue(single, bosses[..1]);
+        AccessTools.Field(typeof(ActModel), "_allBossEncounters").SetValue(pair, bosses[..2]);
+        var split = NewAct(0);
+        split.SetSecondBossEncounter(bosses[1]);
+        DoubleTrouble.AddSecondBosses([single, pair, split], new MegaCrit.Sts2.Core.Random.Rng(42u), 3);
+        Check(!single.HasSecondBoss && DoubleTrouble.ExtraEncounter(single) == null &&
+            pair.HasSecondBoss && DoubleTrouble.ExtraEncounter(pair) == null &&
+            DoubleTrouble.ExtraEncounter(split) != null, "Small boss pools degrade independently per act");
+        var routes = new MegaCrit.Sts2.Core.Map.StandardActMap(new MegaCrit.Sts2.Core.Random.Rng(42u),
+            split, false, false, hasSecondBoss: true);
+        routes.BossMapPoint.RemoveChildPoint(routes.SecondBossMapPoint!);
+        var routeState = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        AccessTools.Field(typeof(RunState), "<Acts>k__BackingField").SetValue(routeState, new ActModel[] { split });
+        ModifierValues.Set(configured, 3);
+        AccessTools.Field(typeof(RunState), "<Modifiers>k__BackingField").SetValue(routeState,
+            new ModifierModel[] { configured, ModelDb.Modifier<CampfiresBetweenBosses>().ToMutable() });
+        AccessTools.PropertySetter(typeof(RunState), nameof(RunState.Map)).Invoke(routeState, [routes]);
+        Check(ReferenceEquals(configured.ModifyGeneratedMapLate(routeState, routes, 0), routes) &&
+            routes.BossMapPoint.Children.Count == 0 && BossChainActMap.Chain(routes).Count == 0 &&
+            DoubleTrouble.RewardActIndex(routeState) == 0 && DoubleTrouble.ExtraEncounter(split) == null,
+            "Independent terminal bosses keep their routes and rewards even with campfires and three bosses");
+        var savedRoutes = new MegaCrit.Sts2.Core.Map.SavedActMap(
+            MegaCrit.Sts2.Core.Saves.Runs.SerializableActMap.FromActMap(routes));
+        AccessTools.PropertySetter(typeof(RunState), nameof(RunState.Map)).Invoke(routeState, [savedRoutes]);
+        configured.OnRunLoaded(routeState);
+        Check(DoubleTrouble.ExtraEncounter(split) == null && BossChainActMap.Chain(savedRoutes).Count == 0 &&
+            BossChainVisualPatch.Resolve(bosses[2], savedRoutes.SecondBossMapPoint!, routeState) == bosses[2],
+            "Reload leaves alternative boss routes and their encounter icons intact");
         foreach (var count in new[] { 2, 3 })
         foreach (var fires in new[] { false, true })
         {
@@ -2067,6 +2097,7 @@ internal static class Program
         var run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
         AccessTools.Field(typeof(RunState), "_currentActIndex").SetValue(run, 2);
         AccessTools.Field(typeof(RunState), "<Acts>k__BackingField").SetValue(run, new ActModel[] { NewAct(0), NewAct(1), mapAct });
+        AccessTools.PropertySetter(typeof(RunState), nameof(RunState.Map)).Invoke(run, [map]);
         var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
         AccessTools.Field(typeof(Player), "_runState").SetValue(player, run);
         var fixtureHarmony = new Harmony("UltimateCustomRun.Smoke.DoubleTrouble");

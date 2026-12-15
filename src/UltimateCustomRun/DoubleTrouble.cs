@@ -23,11 +23,26 @@ public sealed class DoubleTrouble : ModifierModel
     private static readonly ConditionalWeakTable<ActModel, ExtraBoss> ThirdBosses = new();
     internal static DoubleTrouble? For(IRunState state) => state.Modifiers.OfType<DoubleTrouble>().FirstOrDefault();
 
-    protected override void AfterRunLoaded(RunState runState) => ConfigureThirdBosses(runState.Acts, ModifierValues.Get(this));
+    protected override void AfterRunLoaded(RunState runState)
+    {
+        ConfigureThirdBosses(runState.Acts, ModifierValues.Get(this));
+        if (runState.Map != null && BossChainActMap.Chain(runState.Map).Count == 0)
+            ThirdBosses.Remove(runState.Act);
+    }
 
     public override ActMap ModifyGeneratedMapLate(IRunState runState, ActMap map, int actIndex)
     {
-        var count = ModifierValues.Get(this);
+        var act = runState.Acts[actIndex];
+        // A second boss slot can represent an alternative route, not a follow-up fight.
+        var chain = BossChainActMap.Chain(map);
+        if (!act.HasSecondBoss || chain.Count == 0)
+        {
+            ThirdBosses.Remove(act);
+            return map;
+        }
+        // Loaded Blitz maps can pass through this hook with the chain already built.
+        if (chain.Count != 2 || map is not (StandardActMap or BlitzActMap)) return map;
+        var count = ExtraEncounter(act) == null ? 2 : 3;
         var campfires = CampfiresBetweenBosses.IsEnabled(runState);
         if (count != 3 && !campfires) return map;
         return map is BlitzActMap blitz
@@ -35,17 +50,17 @@ public sealed class DoubleTrouble : ModifierModel
             : new BossChainActMap(map, count, campfires);
     }
 
-    internal static EncounterModel ThirdEncounter(ActModel act) => act.AllBossEncounters
+    private static EncounterModel? ThirdEncounter(ActModel act) => act.AllBossEncounters
         .Where(boss => boss.Id != act.BossEncounter.Id && boss.Id != act.SecondBossEncounter?.Id)
-        .OrderBy(boss => boss.Id.ToString(), StringComparer.Ordinal).FirstOrDefault()
-        ?? throw new InvalidOperationException($"No distinct third boss is available for {act.Id}.");
+        .OrderBy(boss => boss.Id.ToString(), StringComparer.Ordinal).FirstOrDefault();
 
     internal static void ConfigureThirdBosses(IEnumerable<ActModel> acts, int count)
     {
         foreach (var act in acts)
         {
             ThirdBosses.Remove(act);
-            if (count == 3) ThirdBosses.Add(act, new ExtraBoss { Encounter = ThirdEncounter(act) });
+            if (count == 3 && act.HasSecondBoss && ThirdEncounter(act) is { } third)
+                ThirdBosses.Add(act, new ExtraBoss { Encounter = third });
         }
     }
 
@@ -60,7 +75,7 @@ public sealed class DoubleTrouble : ModifierModel
             // Preserve A10's already generated second boss, including its RNG roll.
             if (act.HasSecondBoss) continue;
             var candidates = act.AllBossEncounters.Where(boss => boss.Id != act.BossEncounter.Id).ToList();
-            if (candidates.Count == 0) throw new InvalidOperationException($"No distinct second boss is available for {act.Id}.");
+            if (candidates.Count == 0) continue;
             act.SetSecondBossEncounter(rng.NextItem(candidates));
         }
         ConfigureThirdBosses(actList, count);
@@ -68,13 +83,16 @@ public sealed class DoubleTrouble : ModifierModel
 
     // Vanilla suppresses rewards for every final-act boss. This modifier grants
     // the normal boss reward set for each, without changing act progression.
-    internal static int RewardActIndex(IRunState state) => IsEnabled(state) ? -1 : state.CurrentActIndex;
+    internal static int RewardActIndex(IRunState state) =>
+        IsEnabled(state) && BossChainActMap.Chain(state.Map).Count >= 2 ? -1 : state.CurrentActIndex;
 }
 
 [HarmonyPatch(typeof(RunManager), nameof(RunManager.GenerateRooms))]
 internal static class DoubleTroubleRoomsPatch
 {
     [HarmonyPostfix]
+    // Let custom acts assign their own boss slots before filling vacant ones.
+    [HarmonyPriority(Priority.Last)]
     private static void Postfix(RunManager __instance)
     {
         var state = __instance.DebugOnlyGetState();
